@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AI Tarot Mini App • Debug</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial; background:#0b0e16; color:#e8e9ef; margin:0; padding:18px; }
+    h1 { font-size:18px; margin:0 0 12px; }
+    .box { background:#121626; border:1px solid #24304a; border-radius:12px; padding:12px; margin:12px 0; }
+    .btn { display:block; width:100%; padding:14px 16px; margin:10px 0; font-size:16px; border:0; border-radius:10px; color:#0b0e16; background:#b4d7ff; cursor:pointer; }
+    .btn.secondary { background:#ffd280; }
+    .kvs { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; }
+    .ok { color:#67ff9a; } .bad { color:#ff6b6b; }
+  </style>
+</head>
+<body>
+  <h1>Mini App • Debug отправки</h1>
+
+  <div class="box">
+    <div><b>SDK:</b> <span id="sdk">—</span></div>
+    <div><b>initData:</b> <span id="idata">—</span></div>
+    <div class="kvs" id="short">—</div>
+  </div>
+
+  <button class="btn" onclick="send('ping')">Проверить связь (ping)</button>
+  <button class="btn secondary" onclick="send('card_of_day')">Карта дня</button>
+  <div class="kvs" id="log"></div>
+
+  <script>
+    const tg = window.Telegram && window.Telegram.WebApp;
+    const logEl = document.getElementById('log');
+
+    function logln(s) {
+      const t = new Date().toISOString().substr(11,8);
+      logEl.textContent += `[${t}] ${s}\n`;
+      console.log(s);
+    }
+
+    // Отобразим статус SDK/InitData
+    (function showEnv() {
+      const sdk = document.getElementById('sdk');
+      const idata = document.getElementById('idata');
+      const short = document.getElementById('short');
+      const hasSDK = !!tg;
+      const hasInit = !!(tg && tg.initData);
+      sdk.innerHTML = hasSDK ? '<span class="ok">OK</span>' : '<span class="bad">нет Telegram.WebApp</span>';
+      idata.innerHTML = hasInit ? '<span class="ok">OK</span>' : '<span class="bad">пусто</span>';
+      let u = '';
+      try { u = tg?.initDataUnsafe?.user ? (tg.initDataUnsafe.user.username || tg.initDataUnsafe.user.id) : ''; } catch {}
+      short.textContent = `version=${tg?.version || 'n/a'}; platform=${tg?.platform || 'n/a'}; user=${u || 'n/a'}`;
+      try { tg && tg.expand(); } catch(_) {}
+      try { tg && tg.ready(); } catch(_) {}
+      logln(`SDK=${hasSDK} initData=${hasInit} version=${tg?.version} platform=${tg?.platform}`);
+    })();
+
+    function uuid4() {
+      return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+        const r = Math.random()*16|0, v = c === 'x' ? r : (r&0x3|0x8);
+        return v.toString(16);
+      });
+    }
+
+    function send(action, extra = {}) {
+      const nonce = uuid4();
+      const payload = JSON.stringify({ action, nonce, ...extra });
+      logln(`send start: ${action} nonce=${nonce}`);
+      try { tg?.HapticFeedback?.impactOccurred('light'); } catch {}
+
+      // 1) мгновенная отправка
+      try { tg?.sendData(payload); logln('sendData #1 ok'); } catch(e) { logln('sendData #1 error '+e); }
+
+      // 2) дубль через 60 мс
+      setTimeout(() => {
+        try { tg?.sendData(payload); logln('sendData #2 ok'); } catch(e) { logln('sendData #2 error '+e); }
+      }, 60);
+
+      // 3) третий дубль через 140 мс
+      setTimeout(() => {
+        try { tg?.sendData(payload); logln('sendData #3 ok'); } catch(e) { logln('sendData #3 error '+e); }
+      }, 140);
+
+      // Показать быстрый алерт (не блокируем)
+      try { tg?.showAlert('Отправлено: '+action); } catch {}
+
+      // 4) закрыть окно позже, чтобы не «съесть» событие
+      setTimeout(() => { try { tg?.close(); logln('close() called'); } catch(e) { logln('close() error '+e); } }, 260);
+    }
+  </script>
+</body>
+</html>
